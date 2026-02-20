@@ -100,6 +100,18 @@ func SendGIF(d DeviceConnection, gifData []byte, logger log.Logger) error {
 		}
 		level.Debug(logger).Log("msg", "Response received", "response", fmt.Sprintf("%v", response), "hex", fmt.Sprintf("%X", response))
 
+		// Check for stale notifications from previous commands (e.g. SetDrawMode ack).
+		// These have response[2] != 1 (GIF responses always have response[2] == 1).
+		// If we get one, discard it and re-read for the real GIF response.
+		if len(response) >= 5 && response[2] != 1 {
+			level.Debug(logger).Log("msg", "Stale notification, re-reading", "response", fmt.Sprintf("%v", response))
+			response, err = d.ReadResponse()
+			if err != nil {
+				return fmt.Errorf("chunk %d: read response failed after stale notification: %w", ci+1, err)
+			}
+			level.Debug(logger).Log("msg", "Response received", "response", fmt.Sprintf("%v", response), "hex", fmt.Sprintf("%X", response))
+		}
+
 		// Expected responses:
 		// [5 0 1 0 1] = chunk OK, continue
 		// [5 0 1 0 3] = upload complete
